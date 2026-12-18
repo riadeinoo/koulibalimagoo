@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 510">
+<defs>
+ <linearGradient id="upper" x2=".3" y2="1"><stop stop-color="#ffffde"/><stop offset=".22" stop-color="#dcff65"/><stop offset=".67" stop-color="#9df537"/><stop offset="1" stop-color="#408f14"/></linearGradient>
+ <linearGradient id="sole" x2="0" y2="1"><stop stop-color="#d4ff82"/><stop offset=".24" stop-color="#234737"/><stop offset="1" stop-color="#071a13"/></linearGradient>
+ <pattern id="mesh" width="7" height="6" patternUnits="userSpaceOnUse"><path d="M0 0l3 3-3 3M4 0l3 3-3 3" stroke="#18350e" opacity=".22" fill="none"/></pattern>
+ <path id="sil" d="M33 170Q34 143 86 139L166 127Q245 100 355 28L379 8Q404 4 422 45Q453 91 520 65L568 34Q593 28 601 52C602 103 630 139 605 179L492 190Q419 165 345 177Q180 225 65 196Q29 186 33 170Z"/>
+ <g id="boot">
+  <g fill="url(#sole)" stroke="#0d2316" stroke-width="2"><path d="M71 192l8 27 22 2 6-21m30 3 7 25 21-1 7-23m44-1 7 21 23-2 5-25m45-8 6 26 20-5 5-24m174-1 4 25 25 2 5-24m25-5 5 24 26-2 4-29"/></g>
+  <use href="#sil" fill="url(#upper)"/><use href="#sil" fill="url(#mesh)"/>
+  <path d="M418 34Q478 78 559 37Q574 30 586 42Q473 133 418 34" fill="#0b211a"/>
+  <path d="M45 156Q155 127 217 125Q316 91 386 34L404 59Q339 95 236 130Q107 137 45 156" fill="#f2ffc1"/>
+  <path d="M379 12L283 90L333 100L420 51Z" fill="#163e2a"/>
+  <path d="M373 24l43 16m-60-3 46 16m-62-4 46 15m-63-3 45 15m-63-3 43 13m-60-4 40 14" stroke="#f4ffd8" stroke-width="7" stroke-linecap="round"/>
+  <path d="M392 110L240 181L421 142L492 93L434 109L477 73Z" fill="#102b24"/>
+  <path d="M420 154L526 95L501 127Z" fill="#fff"/>
+  <path d="M533 100L597 63L610 135L568 172L478 162L553 135Z" fill="#20512c" opacity=".74"/>
+  <path d="M42 173Q139 211 313 169Q443 149 491 171L611 154L605 180L502 196Q416 171 334 190Q179 227 65 201Q28 190 33 169Z" fill="url(#sole)"/>
+  <path d="M76 158Q93 151 115 156m-14 9q29-8 49 3m-18-15q32-8 49 2m-16 13q28-6 45 0" fill="none" stroke="#37611b" stroke-width="3" opacity=".55"/>
+  <text x="541" y="142" fill="#efffd0" transform="rotate(-12 541 142)" font-family="Arial" font-weight="900" font-style="italic" font-size="16">KORA</text>
+ </g>
+</defs>
+<g transform="translate(140 15) rotate(14 300 120) scale(.91)" opacity=".8"><use href="#boot"/></g>
+<g transform="translate(16 180) rotate(-16 300 120) scale(1.1)"><use href="#boot"/></g>
+</svg>
