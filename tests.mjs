@@ -176,7 +176,10 @@ await no(2, rate);
 await no(9, score);
 await no(3, { ...rate, scores: [6, 1, 1, 1, 1, 1] });
 for (let i of [3, 5, 7]) {
-  await call(i, rate);
+  await no(i, {...rate,comment:"https://example.org"});
+  await call(i, {...rate,comment:"Great passing"});
+  assert.equal((await call(1)).feedback[0],"Great passing");
+  assert.deepEqual((await call(i)).feedback,[]);
   await no(i, rate);
   assert.equal((await call(1)).ready, i === 7);
 }
@@ -337,6 +340,28 @@ try {
   await assert.rejects(demo.run(2,scan(revoked.token)),Rejected);
   await demo.run(0,{action:"assignChecker",game:1,target:(await demo.run(2)).p.id});
   await demo.run(0,{action:"cancel",game:1});
+  const profileEdit = {action:"profile",position:8,bio:"Left footed",name:"Changed Name"};
+  await assert.rejects(demo.run(2,{...profileEdit,position:11}),Rejected);
+  await demo.run(2,profileEdit);
+  assert.equal((await demo.run(2)).p.name,"Bilal Demo");
+  await demo.run(2,{...event,action:"request",visibility:0});
+  const hidden=(await demo.run(2)).games.find(g=>g.mine);
+  assert.match(hidden.code,/^[A-F0-9]{8}$/);
+  assert.equal(hidden.squad[0].position,8);
+  assert.ok(!(await demo.run(3)).games.some(g=>g.id===hidden.id));
+  await assert.rejects(demo.run(3,{...join,game:hidden.id}),Rejected);
+  const enter={action:"joinCode",code:hidden.code.toLowerCase(),position:0};
+  await assert.rejects(demo.run(3,{...enter,code:"bad"}),Rejected);
+  await assert.rejects(demo.run(11,enter),Rejected);
+  const preview=await demo.run(3,{...enter,action:"previewCode"});
+  assert.equal(preview.fee,event.fee);
+  assert.equal(preview.code,undefined);
+  assert.ok(!(await demo.run(3)).games.some(g=>g.id===hidden.id));
+  await demo.run(3,enter);
+  const joined=(await demo.run(3)).games.find(g=>g.mine);
+  assert.equal(joined.code,undefined);
+  assert.ok(joined.squad.some(s=>s.bio==="Left footed"));
+  assert.ok(joined.squad.some(s=>s.position===0));
   await assert.rejects(demo.run(2,scan(revoked.token)),Rejected);
 } finally {
   demo.close();

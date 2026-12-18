@@ -7,6 +7,12 @@ export class Rejected extends Error {}
 function requireThat(ok, msg = "invalid") {
   if (!ok) throw new Rejected(msg);
 }
+function playerText(value = "", limit) {
+  requireThat(typeof value === "string", "message");
+  const text = value.trim().normalize("NFC").replace(/\s+/g, " ");
+  requireThat(text.length <= limit && !/[\p{C}@<>]|https?:|www\.|\p{N}(?:[ .()-]*\p{N}){5}/iu.test(text), "message");
+  return text;
+}
 export function balance(rows) {
   let teams = [[], []],
     totals = [0, 0];
@@ -36,12 +42,12 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
   const clearVideo = "videoRequested=NULL,videoAt=NULL,videoHost=NULL,meetCode=NULL";
   const newCode = () => crypto.randomUUID().slice(0, 8);
   let p = await one(
-    "SELECT id,status,base,code,name,version,checked,cnieUntil,checkedBy,reviewer,teamId,ranked,videoRequested,videoAt,videoHost,meetCode,checkMethod FROM players WHERE uid=?",
+    "SELECT id,status,base,code,name,bio,preferredPosition,version,checked,cnieUntil,checkedBy,reviewer,teamId,ranked,videoRequested,videoAt,videoHost,meetCode,checkMethod FROM players WHERE uid=?",
     uid,
   );
   const {
     action,
-    game,
+    game: gameId,
     target,
     reason,
     level,
@@ -50,26 +56,33 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
     venue,
     fee,
     scores,
+    position,
+    comment,
   } = b;
+  let game = gameId;
   if (!videoEnabled) requireThat(!["videoRequest","videoSchedule"].includes(action) && !(action==="approve" && b.method==="video"));
   if (action === "register") {
     const name =
       typeof b.name === "string"
         ? b.name.trim().normalize("NFC").replace(/ +/g, " ")
         : "";
+    const bio = playerText(b.bio, limits.profileBio);
+    requireThat(b.position === undefined || valid(b.position, 0, 10), "invalid");
+    const position = b.position ?? p?.preferredPosition ?? 10;
     requireThat(
       (!p || (p.status >= 0 && p.version !== version)) &&
         b.adult === true &&
         b.terms === version &&
         valid(level, 0, 2) &&
         name.length <= limits.playerName &&
+        bio.length <= limits.profileBio &&
         /^[\p{L}][\p{L}\p{M}’'.-]*( [\p{L}][\p{L}\p{M}’'.-]*)+$/u.test(name),
       "identity",
     );
     const code = newCode();
     if (!p)
       await write(
-        "INSERT OR IGNORE INTO players(uid,status,code,base,created,name,accepted,version,checked) VALUES(?,?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO players(uid,status,code,base,created,name,accepted,version,checked,bio,preferredPosition) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         uid,
         0,
         code,
@@ -79,11 +92,15 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
         now,
         version,
         null,
+        bio,
+        position,
       );
     else
       await write(
-        `UPDATE players SET name=?,status=?,accepted=?,version=?,checked=?,cnieUntil=NULL,checkedBy=NULL,reviewer=NULL,code=?,checkMethod=NULL,${clearVideo} WHERE id=? AND status>=0 AND coalesce(version,?)<>?`,
+        `UPDATE players SET name=?,bio=?,preferredPosition=?,status=?,accepted=?,version=?,checked=?,cnieUntil=NULL,checkedBy=NULL,reviewer=NULL,code=?,checkMethod=NULL,${clearVideo} WHERE id=? AND status>=0 AND coalesce(version,?)<>?`,
         name,
+        bio,
+        position,
         0,
         now,
         version,
@@ -93,6 +110,12 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
         "",
         version,
       );
+    return;
+  }
+  if (action === "profile") {
+    requireThat(p && p.status === 1 && p.version === version && valid(position, 0, 10));
+    const bio = playerText(b.bio, limits.profileBio);
+    await write("UPDATE players SET bio=?,preferredPosition=? WHERE id=?", bio, position, p.id);
     return;
   }
   const verified = Boolean(
@@ -244,9 +267,17 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
     );
     return;
   }
-  if (["create", "request", "join", "confirm"].includes(action)) {
+  const byCode = action === "joinCode";
+  if (byCode || action === "previewCode") {
+    requireThat(verified && typeof b.code === "string" && /^[a-f0-9]{8}$/i.test(b.code), "invite");
+    const match = await one("SELECT id,venue,start,fee,level,size,pending FROM games WHERE code=? AND visibility=0 AND cancel=0 AND start>?", b.code.toUpperCase(), now);
+    requireThat(match, "invite");
+    if (action === "previewCode") return match;
+    game = match.id;
+  }
+  if (["create", "request", "join", "joinCode", "confirm"].includes(action)) {
     requireThat(verified, "cnie");
-    const kickoff = ["join", "confirm"].includes(action)
+    const kickoff = ["join", "joinCode", "confirm"].includes(action)
       ? valid(game, 1, 1e9)
         ? (await one("SELECT start FROM games WHERE id=?", game))?.start
         : null
@@ -264,16 +295,22 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
         valid(size, 5, 7) &&
         valid(level, 0, 2) &&
         valid(fee, 0, limits.price) &&
+        (b.visibility === undefined || valid(b.visibility, 0, 1)) &&
+        (position === undefined || valid(position, 0, 10)) &&
         b.confirmed === true,
     );
+    const visibility = b.visibility === undefined ? 1 : b.visibility;
+    const lobbyCode = visibility === 0 ? newCode().toUpperCase() : null;
     await write(
-      "INSERT INTO games(host,venue,start,fee,level,size) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM games WHERE venue=? AND cancel=0 AND abs(start-?)<?)",
+      "INSERT INTO games(host,venue,start,fee,level,size,visibility,code) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM games WHERE venue=? AND cancel=0 AND abs(start-?)<?)",
       p.id,
       venue,
       start,
       fee,
       level,
       size,
+      visibility,
+      lobbyCode,
       venue,
       start,
       hour,
@@ -426,7 +463,7 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
     return;
   }
   let reviews = verified
-    ? await all("SELECT author,scores FROM reviews WHERE recipient=?", p.id)
+    ? await all("SELECT author,scores,comment FROM reviews WHERE recipient=? ORDER BY id DESC", p.id)
     : [];
   let ready = new Set(reviews.map((r) => r.author)).size >= 3;
   let skills = Array(6).fill(p?.base || 0);
@@ -454,17 +491,23 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
         valid(start, now + hour, now + 90 * day) &&
           isNadorVenue(venue) &&
           valid(size, 5, 7) &&
-          valid(fee, 0, limits.price),
+          valid(fee, 0, limits.price) &&
+          (b.visibility === undefined || valid(b.visibility, 0, 1)) &&
+          (position === undefined || valid(position, 0, 10)),
       );
+      const visibility = b.visibility === undefined ? 1 : b.visibility;
+      const lobbyCode = visibility === 0 ? newCode().toUpperCase() : null;
       const result = await db.batch([
         stmt(
-          `INSERT INTO games(host,pending,venue,start,fee,level,size) SELECT ?,1,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM games WHERE venue=? AND cancel=0 AND abs(start-?)<?) AND NOT EXISTS(${outstanding}) AND EXISTS(SELECT 1 FROM players WHERE id=? AND status=1)`,
+          `INSERT INTO games(host,pending,venue,start,fee,level,size,visibility,code) SELECT ?,1,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM games WHERE venue=? AND cancel=0 AND abs(start-?)<?) AND NOT EXISTS(${outstanding}) AND EXISTS(SELECT 1 FROM players WHERE id=? AND status=1)`,
           p.id,
           venue,
           start,
           fee,
           tier,
           size,
+          visibility,
+          lobbyCode,
           venue,
           start,
           hour,
@@ -473,9 +516,10 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
           p.id,
         ),
         stmt(
-          "INSERT INTO spots(game,player,rating) SELECT id,?,? FROM games WHERE id=last_insert_rowid() AND host=? AND changes()=1",
+          "INSERT INTO spots(game,player,rating,position) SELECT id,?,?,? FROM games WHERE id=last_insert_rowid() AND host=? AND changes()=1",
           p.id,
           rating,
+          position ?? p.preferredPosition ?? 10,
           p.id,
         ),
       ]);
@@ -483,15 +527,19 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
       return;
     }
     requireThat(valid(game, 1, 1e9));
-    if (action === "join") {
+    if (action === "join" || byCode) {
       requireThat(!due, "due");
+      requireThat(position === undefined || valid(position, 0, 10));
       await write(
-        `INSERT OR IGNORE INTO spots(game,player,rating) SELECT id,?,? FROM games g WHERE g.id=? AND g.cancel=0 AND g.start>? AND g.level=? AND (SELECT status FROM players WHERE id=?)=1 AND (SELECT count(*) FROM spots WHERE game=g.id)<2*g.size AND NOT EXISTS(${outstanding})`,
+        `INSERT OR IGNORE INTO spots(game,player,rating,position) SELECT id,?,?,? FROM games g WHERE g.id=? AND g.cancel=0 AND g.start>? AND g.level=? AND g.visibility=? AND (g.visibility=1 OR g.code=?) AND (SELECT status FROM players WHERE id=?)=1 AND (SELECT count(*) FROM spots WHERE game=g.id)<2*g.size AND NOT EXISTS(${outstanding})`,
         p.id,
         rating,
+        position ?? p.preferredPosition ?? 10,
         game,
         now,
         tier,
+        byCode ? 0 : 1,
+        byCode ? b.code.toUpperCase() : null,
         p.id,
         p.id,
         now,
@@ -579,11 +627,12 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
         scores.every((n) => valid(n, 1, 5)),
     );
     await write(
-      "INSERT OR IGNORE INTO reviews(game,author,recipient,scores) VALUES(?,?,?,?)",
+      "INSERT OR IGNORE INTO reviews(game,author,recipient,scores,comment) VALUES(?,?,?,?,?)",
       game,
       p.id,
       peer.player,
       JSON.stringify(scores),
+      playerText(comment, limits.reviewComment) || null,
     );
     return;
   }
@@ -639,7 +688,7 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
   career.reviewers = new Set(reviews.map(r => r.author)).size;
   const me = verified ? p.id : 0;
   const games = await all(
-    `SELECT g.*,count(s.id) AS total,max(CASE WHEN s.player=? THEN s.id ELSE 0 END) AS mine FROM games g LEFT JOIN spots s ON g.id=s.game WHERE (g.start>? OR g.id=? OR (?=1 AND g.finished IS NULL AND g.cancel=0)) AND (coalesce(g.pending,0)=0 OR g.start>? OR ?=1 OR g.cancel=1) GROUP BY g.id HAVING mine>0 OR ?=1 OR (g.start>? AND g.cancel=0 AND ?=1) ORDER BY g.start`,
+    `SELECT g.*,count(s.id) AS total,max(CASE WHEN s.player=? THEN s.id ELSE 0 END) AS mine FROM games g LEFT JOIN spots s ON g.id=s.game WHERE (g.start>? OR g.id=? OR (?=1 AND g.finished IS NULL AND g.cancel=0)) AND (coalesce(g.pending,0)=0 OR g.start>? OR ?=1 OR g.cancel=1) GROUP BY g.id HAVING mine>0 OR ?=1 OR (g.visibility=1 AND g.start>? AND g.cancel=0 AND ?=1) ORDER BY g.start`,
     me,
     now - 30 * day,
     due || 0,
@@ -653,7 +702,7 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
   const roster =
     admin || verified
       ? await all(
-          `SELECT s.*,u.name,u.status,r.id rated,f.id flagged FROM spots s JOIN games g ON g.id=s.game JOIN players u ON u.id=s.player LEFT JOIN reviews r ON r.game=g.id AND r.author=? AND r.recipient=s.player LEFT JOIN reports f ON f.game=g.id AND f.author=? AND f.target=s.player WHERE (g.start>? OR g.id=? OR (?=1 AND g.finished IS NULL)) AND (?=1 OR EXISTS(SELECT 1 FROM spots z WHERE z.game=g.id AND z.player=?))`,
+          `SELECT s.*,u.name,u.bio,u.status,r.id rated,f.id flagged FROM spots s JOIN games g ON g.id=s.game JOIN players u ON u.id=s.player LEFT JOIN reviews r ON r.game=g.id AND r.author=? AND r.recipient=s.player LEFT JOIN reports f ON f.game=g.id AND f.author=? AND f.target=s.player WHERE (g.start>? OR g.id=? OR (?=1 AND g.finished IS NULL)) AND (?=1 OR EXISTS(SELECT 1 FROM spots z WHERE z.game=g.id AND z.player=?))`,
           me,
           me,
           now - 30 * day,
@@ -682,12 +731,15 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
   for (let g of games) {
     const rows = roster.filter((s) => s.game === g.id);
     g.creator = g.host === me;
+    if (!g.creator) delete g.code;
     delete g.host;
     if (!admin) delete g.checker;
     g.squad = balance(rows).map(({ player, ...s }) => {
       let row = rows.find((x) => x.id === s.id);
       return {
         ...s,
+        position: row.position,
+        bio: row.bio,
         team: row.side ?? s.team,
         name: admin ? row.name : display(row.name),
         blocked: row.status !== 1,
@@ -712,7 +764,8 @@ export async function handle(db, uid, admin, b = {}, now = Date.now(), videoEnab
   return {
     admin,
     videoEnabled,
-    p: {id:p.id,name:p.name,status:p.status,version:p.version,cnieUntil:p.cnieUntil,teamId:p.teamId,ranked:p.ranked,checkMethod:p.checkMethod,meetCode:null},
+    feedback: reviews.map(r => r.comment).filter(Boolean).slice(0, 20),
+    p: {id:p.id,name:p.name,bio:p.bio,preferredPosition:p.preferredPosition,status:p.status,version:p.version,cnieUntil:p.cnieUntil,teamId:p.teamId,ranked:p.ranked,checkMethod:p.checkMethod,meetCode:null},
     skills,
     ready,
     tier,

@@ -1,7 +1,7 @@
 import { limits } from "../limits.mjs";
 ﻿const day = 86400000;
 const actions = new Set([
-  "register","videoRequest","videoCancel","videoSchedule","assignChecker","issuePass",
+  "register","profile","joinCode","previewCode","videoRequest","videoCancel","videoSchedule","assignChecker","issuePass",
   "scanPass","teamCreate","teamJoin","teamLeave","teamRemove","teamRotate","ranking",
   "delegate","create","approve","block","resolve","erase","moderate","confirm",
   "cancel","present","finish","request","join","leave","chat","score","report","rate",
@@ -9,7 +9,7 @@ const actions = new Set([
 const decisions = new Set(["delegate","approve","block","resolve","moderate","confirm",
   "assignChecker","videoSchedule","finish","present","cancel"]);
 const monitored = new Set([...decisions,"erase","scanPass","report"]);
-const sensitive = new Set(["approve","videoRequest","issuePass","scanPass","teamJoin"]);
+const sensitive = new Set(["approve","videoRequest","issuePass","scanPass","teamJoin","joinCode","previewCode"]);
 
 export class RequestError extends Error {
   constructor(status) { super("invalid"); this.status = status; }

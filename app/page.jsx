@@ -1,4 +1,5 @@
 "use client";
+import { Pitch, Access, Dates, PlayerCard, roleName } from "./MatchTools";
 import Fields from "./Fields";
 import { CalendarDays, Clock3, Users, Wallet, RefreshCw, ShieldCheck, QrCode, MapPin } from "lucide-react";
 import { limits } from "./limits.mjs";
@@ -199,10 +200,13 @@ export default function Kora() {
               "Could not save. Check your details, match capacity and schedule.|Échec. Vérifiez les données, les places et les horaires.|تعذر الحفظ. راجع البيانات والأماكن والمواعيد.",
             ),
         );
+      } else if (action === "previewCode") {
+        open("invitation", { match: await r.json(), args });
+        return true;
       } else {
         if (!["chat", "score", "present", "moderate"].includes(action)) P(null);
         M(t("Saved|Enregistré|تم الحفظ"));
-        if (["request", "join"].includes(action)) {
+        if (["request", "join", "joinCode"].includes(action)) {
           T(1);
           scrollTo(0, 0);
         }
@@ -210,7 +214,7 @@ export default function Kora() {
         if (action === "erase" || (import.meta.env.DEV && action === "resetDemo")) T(0);
       }
       await read();
-      if (r.ok && ["request", "join"].includes(action)) open("joined");
+      if (r.ok && ["request", "join", "joinCode"].includes(action)) open("joined");
       return r.ok;
     } catch {
       M(
@@ -301,7 +305,8 @@ export default function Kora() {
         a.start - b.start,
     );
   const [chosen, setChosen] = useState(firstNador),
-    [when, setWhen] = useState("");
+    [when, setWhen] = useState(""),
+    [organizerTime, setOrganizerTime] = useState("");
   const matches = picks.filter(
     (a) =>
       a.venue === chosen &&
@@ -340,6 +345,8 @@ export default function Kora() {
             send("request", {
               venue: chosen,
               start: toUTC(when),
+              position: +v.get("position"),
+              visibility: +v.get("visibility"),
               size: +v.get("size"),
               fee: +v.get("fee"),
             });
@@ -351,6 +358,7 @@ export default function Kora() {
               {fieldOptions}
             </select>
           </label>
+          <Dates t={t} today={localTime(now).slice(0,10)} min={localTime(now+hour+60000)} value={when} change={setWhen}/>
           <label>
             {t("Kickoff|Début|البداية")}
             <input
@@ -362,6 +370,8 @@ export default function Kora() {
               max={localTime(now + 90 * 24 * hour)}
             />
           </label>
+          <Access t={t}/>
+          <Pitch p={p} t={t}/>
           {matches.length > 0 && (
             <aside className="notice">
               <b>
@@ -654,6 +664,7 @@ export default function Kora() {
           <h3>{v[0]}</h3>
           <small>{v[1]}</small>
           <div className="tags">
+            {a.visibility===0 && <span>{t("Private|Privé|خاصة")}</span>}
             {!!a.pending && !a.cancel && <span>{pendingText}</span>}
             <span>{levels[a.level]}</span>
             {!a.cancel && !a.pending && a.start > now && <span className="confirmed">{t("Pitch confirmed|Terrain confirmé|ملعب مؤكد")}</span>}
@@ -682,7 +693,7 @@ export default function Kora() {
               className="primary"
               onClick={() => open("game", { id: a.id })}
             >
-              {t("Details|Détails|التفاصيل")}
+              {a.mine?t("My match|Mon match|مباراتي"):t("View match|Voir le match|عرض المباراة")}
             </button>
           </div>
         </div>
@@ -768,6 +779,7 @@ export default function Kora() {
         <h2>
           {p.name} · #{p.id}
         </h2>
+        {approved && <PlayerCard {...{p,t,busy,send}} feedback={data.feedback}/>}
         {approved && <p>{levels[tier]}</p>}
         {approved ? (
           <p>
@@ -1050,6 +1062,7 @@ export default function Kora() {
                     size: +v.size,
                     level: +v.level,
                     start: toUTC(v.start),
+                    visibility: +v.visibility,
                     fee: +v.fee,
                     confirmed: true,
                   });
@@ -1059,12 +1072,14 @@ export default function Kora() {
                   {t("Field|Terrain|الملعب")}
                   <select name="venue">{fieldOptions}</select>
                 </label>
+                <Access t={t}/>
+                <Dates t={t} today={localTime(now).slice(0,10)} min={localTime(now+hour+60000)} value={organizerTime} change={setOrganizerTime}/>
                 <label>
                   {t("Kickoff|Début|البداية")}
                   <input
                     required
                     type="datetime-local"
-                    name="start"
+                    name="start" value={organizerTime} onChange={e=>setOrganizerTime(e.target.value)}
                     min={localTime(now + hour + 60000)}
                     max={localTime(now + 90 * 24 * hour)}
                   />
@@ -1144,6 +1159,7 @@ export default function Kora() {
         <div className="matchTicket">
           <div className="ticketLabel"><CalendarDays size={16} /> {dt(a.start)} <b>#{a.id}</b></div>
           <h2>{fields[a.venue][0]}</h2>
+          {a.visibility===0 && <div className="inviteStrip">{t("Private match|Match privé|مباراة خاصة")} {a.code && <><small>{t("Invite code|Code à partager|رمز الدعوة")}</small> <b dir="ltr">{a.code}</b></>}</div>}
           <div className="ticketFacts">
             <span><Clock3 size={16}/> 60 min</span>
             <span><Users size={16}/> {a.size}v{a.size}</span>
@@ -1253,10 +1269,15 @@ export default function Kora() {
                   )}
                 </button>
               ) : (
+                <form onSubmit={e=>{
+                  e.preventDefault();
+                  send("join",{game:a.id,position:+new FormData(e.currentTarget).get("position")});
+                }}>
+                  {!waiting && availableFor(a,p,tier) && !full && <Pitch p={p} t={t}/>}
                 <button
                   className="primary"
                   disabled={full || !availableFor(a,p,tier) || busy || !!waiting}
-                  onClick={() => send("join", { game: a.id })}
+                  type="submit"
                 >
                   {waiting
                     ? t(
@@ -1271,6 +1292,7 @@ export default function Kora() {
                         : !availableFor(a,p,tier) ? t("Renew CIN verification first|Renouvelle ta validation CIN|جدّد التحقق من البطاقة أولا")
                         : t("Join solo|Rejoindre seul|انضم بمفردك")}
                 </button>
+                </form>
               ))}
             {admin && !a.finished && !(a.creator && a.pending && future) && (
               <button
@@ -1354,11 +1376,12 @@ export default function Kora() {
             {a.squad.map((s) => (
               <div className="listrow" key={s.id}>
                 <b style={{ color: s.team ? "#68edb3" : "#bbabff" }}>
-                  {s.name} #{s.id}{" "}
+                  {s.name} · {roleName(t,s.position)} #{s.id}{" "}
                   {s.team
                     ? t("Green|Vert|الأخضر")
                     : t("Purple|Violet|البنفسجي")}{" "}
                   {admin ? " · ID " + s.account : ""} {s.present ? "✓" : ""}
+                  {s.bio && <small className="squadBio" dir="auto">{s.bio}</small>}
                 </b>
                 {admin &&
                   !future &&
@@ -1432,6 +1455,21 @@ export default function Kora() {
     if (k === "guide") return <Guide t={t} open={open} />;
     if (k === "scanner" && data?.canScan) return <Scanner path={apiPath} t={t} dt={dt} />;
     if (k === "research" && admin) return <Study />;
+    if (k === "invitation") {
+      const a=pop.match;
+      return <div className="matchTicket">
+        <div className="ticketLabel"><CalendarDays size={16}/>{dt(a.start)}</div>
+        <h2>{fields[a.venue][0]}</h2>
+        <div className="ticketFacts">
+          <span>{a.size}v{a.size}</span><span>{levels[a.level]}</span>
+          <span>{a.fee ? a.fee+" DH" : t("Free|Gratuit|مجانا")}</span>
+        </div>
+        {!!a.pending && <p>{pendingText}</p>}
+        <button className="primary" disabled={busy || a.level!==tier} onClick={()=>send("joinCode",pop.args)}>
+          {a.level===tier?t("Join private match|Rejoindre le match privé|انضم للمباراة الخاصة"):t("Outside your level|Hors de ton niveau|خارج مستواك")}
+        </button>
+      </div>;
+    }
     if (k === "request") return requestForm();
     if (k === "game") return detail(g);
     if (k === "joined") return detail(waiting);
@@ -1463,7 +1501,7 @@ export default function Kora() {
               game: pop.id,
               target: pop.target,
               ...(k === "rate"
-                ? { scores: axes.map((_, i) => +v.get("s" + i)) }
+                ? { comment: v.get("comment"), scores: axes.map((_, i) => +v.get("s" + i)) }
                 : { reason: +v.get("reason") }),
             });
           }}
@@ -1481,6 +1519,9 @@ export default function Kora() {
                   "Only rate what you saw. 1 = developing, 5 = excellent. One submission per player.|Notez uniquement ce que vous avez observé. 1 = à améliorer, 5 = excellent. Un seul envoi.|قيّم ما شاهدت فقط. 1 يحتاج لتحسين و5 ممتاز. تقييم واحد.",
                 )}
               </p>
+              <label>{t("Private feedback · optional|Avis privé · facultatif|ملاحظة خاصة · اختيارية")}
+                <textarea name="comment" maxLength={limits.reviewComment} placeholder={t("What worked well? Suggest one improvement.|Un point fort et un conseil pour progresser ?|ما نقطة قوته؟ اقترح نصيحة للتحسن.")}/>
+              </label>
               {axes.map((s, i) => (
                 <label key={s}>
                   {s}
@@ -1694,6 +1735,23 @@ export default function Kora() {
             )}
             <div id="matches" />
             {approved && tab < 2 && playerStatus()}
+            {tab===0 && approved && <div className="matchTools">
+              <Dates t={t} today={localTime(now).slice(0,10)} value={day} change={Y}/>
+              {!waiting && <details>
+                <summary>{t("Join with a code|Rejoindre avec un code|انضم برمز")}</summary>
+                <form onSubmit={e=>{
+                  e.preventDefault();
+                  const v=new FormData(e.currentTarget);
+                  send("previewCode",{code:v.get("code").trim(),position:+v.get("position")});
+                }}>
+                  <label>{t("Invite code|Code d’invitation|رمز الدعوة")}
+                    <input name="code" required pattern="[a-fA-F0-9]{8}" maxLength={8} dir="ltr" placeholder="A1B2C3D4"/>
+                  </label>
+                  <Pitch p={p} t={t}/>
+                  <button className="primary" disabled={busy}>{t("Preview match|Voir le match|عرض المباراة")}</button>
+                </form>
+              </details>}
+            </div>}
             {tab === 0 && approved && (
               <div className="filters">
                 <select
@@ -1861,6 +1919,7 @@ export default function Kora() {
               p ? (
                 <>
                   <Career data={data} t={t} navigate={navigate} />
+                  {approved && <PlayerCard {...{p,t,busy,send}} feedback={data.feedback}/>}
                   {chart()}
                 </>
               ) : (

@@ -1592,3 +1592,45 @@ button.logo { padding:0; border:0; background:transparent; font-weight:900; }
   .slide0 .matchBall { width:100%; }
   .hero.slide0,[dir=rtl] .hero.slide0 { background:radial-gradient(ellipse at 50% 16%,#416833,#153b29 26%,#081711 57%); }
 }
+
+/* Match preferences and player notes */
+.matchTools,.quickDays,.accessChoice,.inviteStrip {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+}
+.matchTools { justify-content:space-between; margin-block:18px 12px; }
+.matchTools details[open] { flex-basis:100%; }
+.matchTools form { max-width:440px; margin:14px auto; }
+.matchTools summary,.playerBio summary { cursor:pointer; color:var(--p); font-weight:700; padding-block:10px; }
+.quickDays button,.accessChoice button,.rolePicker button { font-size:14px; padding:9px 13px; border-radius:30px; min-height:40px; width:auto; }
+.accessChoice button { flex:1; }
+.accessChoice small { width:100%; line-height:1.5; }
+.rolePicker { display:grid; justify-items:center; gap:12px; padding:12px 0; min-width:0; text-align:center; }
+.rolePicker em { color:var(--p); font-style:normal; }
+.miniPitch {
+  position:relative; width:min(100%,340px); height:272px; border-radius:16px;
+  background:repeating-linear-gradient(0deg,#ffffff08 0 34px,transparent 34px 68px),linear-gradient(150deg,#21764d,#103d2b);
+  box-shadow:inset 0 0 28px #04180e70;
+}
+.miniPitch svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:#e3ffe580; stroke-width:1.5; }
+.miniPitch button {
+  position:absolute; transform:translate(-50%,-50%); width:42px; height:42px; min-height:0; padding:0;
+  border:2px solid #b8e6c7; background:#0d211b; color:white; box-shadow:0 3px 7px #061d1b66; font-weight:800; font-size:12px;
+}
+:is(.quickDays,.accessChoice,.rolePicker) button[aria-pressed=true] { background:var(--p); color:#0a1b14; border-color:var(--p); }
+.miniPitch button[aria-pressed=true] { box-shadow:0 0 0 5px #c6ff663d; }
+.playerBio,.inviteStrip { margin:16px 0; padding:18px; border:1px solid #314940; border-radius:18px; background:linear-gradient(115deg,#19372b,#10211c); overflow-wrap:anywhere; }
+.playerBio > strong,.inviteStrip b { color:var(--p); font-size:20px; }
+.inviteStrip b { letter-spacing:.1em; user-select:all; }
+.playerBio blockquote { margin:10px 0; padding:10px 14px; border-inline-start:3px solid var(--p); background:#081d16; }
+.squadBio { display:block; margin-top:6px; color:#c2d8ce; font-weight:400; overflow-wrap:anywhere; }
+form textarea { display:block; width:100%; resize:vertical; min-height:92px; background:#091813; color:white; border:1px solid #3b574a; border-radius:12px; padding:12px; font:inherit; margin-top:8px; }
+.card .info { min-width:0; padding-block:6px; }
+.card .info h3 { margin-block:9px 4px; line-height:1.16; text-wrap:balance; }
+.card .tags { margin-block:14px; row-gap:7px; }
+.card .bottom { margin-top:14px; gap:10px; flex-wrap:wrap; }
+.card .bottom b { font-size:19px; font-weight:800; }
+@media(max-width:520px){
+  .quickDays { gap:5px; }
+  .quickDays button { font-size:12px; padding-inline:8px; }
+  .card .bottom button { padding-inline:12px; }
+}

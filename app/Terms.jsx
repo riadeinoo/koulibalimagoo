@@ -1,6 +1,10 @@
 export const contact = "riadeino2007@gmail.com";
 const sections = [
   [
+    "Player profiles and invitations|Profils et invitations|الملفات والدعوات",
+    "Match participants and organizers can see your bio and chosen position. Only the teammate you rate sees your written feedback in their profile. Keep contact details out of both. Anyone eligible with the invitation code can join a private match. Share it carefully.|Les participants et les organisateurs voient ta présentation et ton poste. Seul le coéquipier évalué voit ton commentaire dans son profil. Ne mets pas de coordonnées dans ces textes. Tout joueur éligible qui reçoit le code peut rejoindre le match privé. Choisis à qui tu le transmets.|يرى المشاركون والمنظمون نبذتك ومركزك. لا تظهر ملاحظتك المكتوبة إلا في ملف الزميل الذي قيّمته. لا تكتب بيانات التواصل. يمكن لكل لاعب مؤهل يملك الرمز الانضمام للمباراة الخاصة، فشاركه بحذر.",
+  ],
+  [
     "Service records|Journaux du service|سجلات الخدمة",
     "We keep short-lived request counters, operational events for 14 days and staff decisions for 30 days. Cleanup runs during activity. These events contain the operation, outcome, time and a random reference. Hosting logs follow separate provider rules.|Nous conservons des compteurs temporaires, les événements techniques pendant 14 jours et les décisions du personnel pendant 30 jours. Le nettoyage a lieu lors de l’utilisation. Les événements contiennent l’opération, le résultat, l’heure et une référence aléatoire. Les journaux de l’hébergeur suivent ses propres règles.|نحتفظ بعدادات مؤقتة للطلبات وسجلات التشغيل لمدة 14 يوما وقرارات المسؤولين لمدة 30 يوما. يتم التنظيف أثناء الاستخدام. يتضمن السجل العملية والنتيجة والوقت ومرجعا عشوائيا. تخضع سجلات الاستضافة لقواعد المزوّد.",
   ],

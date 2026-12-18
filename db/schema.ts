@@ -11,6 +11,8 @@ export const players = table("players", {
   invite: text().unique(),
   ranked: int().notNull().default(0),
   name: text(),
+  bio: text(),
+  preferredPosition: int(),
   accepted: int(),
   version: text(),
   checked: int(),
@@ -34,6 +36,8 @@ export const games = table("games", {
   checker: int(),
   pending: int(),
   finished: int(),
+  visibility: int().notNull().default(1),
+  code: text().unique(),
   venue: int().notNull(),
   start: int().notNull(),
   fee: int().notNull(),
@@ -50,6 +54,7 @@ export const spots = table(
     side: int(),
     present: int().notNull().default(0),
     rating: int().notNull(),
+    position: int(),
   },
   (t) => [uniqueIndex("seat").on(t.game, t.player)],
 );
@@ -61,6 +66,7 @@ export const reviews = table(
     author: int().notNull(),
     recipient: int().notNull(),
     scores: text().notNull(),
+    comment: text(),
   },
   (t) => [uniqueIndex("vote").on(t.game, t.author, t.recipient)],
 );
